@@ -16,6 +16,8 @@ import { course, extraction, learner, lesson, providerResponse } from "./fixture
 const previous = { directory: process.env.TRACE_DATA_DIR, key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL, nodeEnv: process.env.NODE_ENV };
 let directory: string;
 beforeEach(() => {
+  process.env.ENABLE_DEBUG_TRACING = "true";
+  process.env.ENABLE_LOCAL_RESUME_RETENTION = "true";
   directory = mkdtempSync(join(tmpdir(), "nextstep-trace-test-"));
   process.env.TRACE_DATA_DIR = directory; process.env.GEMINI_API_KEY = "trace-test-secret"; delete process.env.GEMINI_MODEL;
   Reflect.set(process.env, "NODE_ENV", "development");
@@ -34,6 +36,21 @@ function jsonRequest(path: string, body: unknown, sessionId?: string) {
 }
 function localRequest(path: string) { return new Request(`http://localhost:3000${path}`, { headers: { Host: "localhost:3000" } }); }
 const pdf = "%PDF-1.7\nA fictional resume for tracing tests only\n%%EOF";
+test("raw payloads and PDF retention are independently opt-in", async () => {
+  process.env.ENABLE_DEBUG_TRACING = "false";
+  process.env.ENABLE_LOCAL_RESUME_RETENTION = "false";
+  const session = createSession({ private: "fictional resume details" });
+  mock.method(globalThis, "fetch", async () => providerResponse(extraction));
+  const response = await analyze(pdfRequest(session.id));
+  assert.equal(response.status, 200);
+  assert.equal(sessionArtifacts(session.id).length, 0);
+  assert.equal(getSession(session.id)?.initialInput, null);
+  const steps = sessionSteps(session.id);
+  assert.ok(steps.length > 0);
+  assert.ok(steps.every((step) => step.input === null && step.output === null && step.error === null));
+  assert.ok(steps.some((step) => step.kind === "generation" && step.usage?.totalTokens));
+  assert.equal((await exportTrace(localRequest("/api/debug/sessions/"+session.id), { params: Promise.resolve({sessionId:session.id}) })).status,404);
+});
 function pdfRequest(sessionId: string) {
   return new Request("http://localhost:3000/api/profile", { method: "POST", headers: {
     "Content-Type": "application/pdf", "X-Resume-Consent": "true", "X-Session-Id": sessionId,

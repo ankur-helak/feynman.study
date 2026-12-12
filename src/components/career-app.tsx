@@ -59,8 +59,8 @@ export default function CareerApp() {
   const heading = useRef<HTMLHeadingElement>(null);
   const lessonPanel = useRef<HTMLElement>(null);
 
-  // UI state stays in memory. The backend now retains the resume and trace in
-  // private local storage; the local viewer can inspect it after a page refresh.
+  // Interactive state remains in memory for this foundation milestone. The
+  // production adapter persists outputs; restoration UI is a later increment.
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => { heading.current?.focus(); }, [step]);
 
@@ -106,7 +106,7 @@ export default function CareerApp() {
       body: JSON.stringify({ targetRole, pace: { hoursPerWeek: Number(hours), weeks: Number(weeks) }, resume: file ? { filename: file.name.slice(0, 180), bytes: file.size } : null }), signal,
     });
     const body = await readResponse(response);
-    if (typeof body.sessionId !== "string") throw new Error("The server could not create a trace session.");
+    if (typeof body.sessionId !== "string") throw new Error("The server could not create a learning session.");
     sessionRef.current = body.sessionId;
     setSessionId(body.sessionId);
     return body.sessionId;
@@ -192,7 +192,7 @@ export default function CareerApp() {
     if (!course || !learner) return;
     const blob = new Blob([JSON.stringify({ sessionId, courseRunId, targetRole: learner.targetRole, industry: learner.profile.industry, pace: learner.pace, course, lessons, completedLessons: [...completed] }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "nextstep-course.json"; anchor.click();
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "feynman-study-course.json"; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -204,7 +204,7 @@ export default function CareerApp() {
 
   return <div className="app-shell">
     <header className="site-header">
-      <a className="brand" href="/" aria-label="Nextstep home"><span className="brand-mark"><Path size={24} weight="bold" /></span>nextstep<span className="brand-dot">.</span></a>
+      <a className="brand" href="/" aria-label="Feynman.study home"><span className="brand-mark"><Path size={24} weight="bold" /></span>Feynman<span className="brand-dot">.study</span></a>
       <nav className="step-nav" aria-label="Your learning plan progress">
         {[{ id: "setup", name: "Your goal" }, { id: "review", name: "Your profile" }, { id: "course", name: "Your course" }].map((item, index) => <span key={item.id} className={`step-item ${step === item.id ? "current" : ""}`} aria-current={step === item.id ? "step" : undefined}><span className="step-number">{index + 1}</span>{item.name}</span>)}
       </nav>
@@ -257,10 +257,10 @@ export default function CareerApp() {
             <div className="budget-note"><Clock size={18} /><span>{Number.isFinite(totalHours) && totalHours > 0 ? <><strong>{totalHours} hours</strong> to invest in your next step</> : "Choose your weekly hours and number of weeks"}</span></div>
           </div>
 
-          <label className="consent"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required disabled={!!busy} /><span>I agree to send my resume to Google Gemini and save a local copy with my inputs, generated content, and usage trace for debugging. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Google Gemini data handling <ArrowUpRight size={12} /></a></span></label>
+          <label className="consent"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required disabled={!!busy} /><span>I agree to send my resume to Google Gemini to extract my learning profile. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Google Gemini data handling <ArrowUpRight size={12} /></a></span></label>
           <button type="submit" className="button primary full-width" disabled={!!busy}>{busy === "profile" ? <><span className="loading-dot" /> Reading your resume…</> : <>Review my profile <ArrowRight size={19} /></>}</button>
           {busy && <button className="text-button cancel-button" type="button" onClick={() => controller.current?.abort()}>Cancel generation</button>}
-          <p className="privacy-note"><LockKey size={14} /> Resume and traces are saved privately on this computer until you delete them.</p>
+          <p className="privacy-note"><LockKey size={14} /> Raw resumes are processed transiently. Local debugging can explicitly enable private trace and PDF retention.</p>
         </form> : <form onSubmit={generateCourse}>
           <button className="text-button back-button" type="button" disabled={!!busy} onClick={() => { setStep("setup"); setError(""); }}><ArrowLeft size={16} /> Back to your goal</button>
           <span className="eyebrow">02 / A quick check before we begin</span>
@@ -310,6 +310,6 @@ export default function CareerApp() {
       {!!course.uncoveredSkills.length && <section className="beyond-course"><h3>Beyond this course</h3><p>Your time is focused on the priorities above. These areas may need further learning or experience:</p><div className="skill-tags">{course.uncoveredSkills.map((skill, index) => <span key={index}>{skill}</span>)}</div></section>}
     </main>}
 
-    <footer className="site-footer"><span>nextstep.</span><p>{step === "course" ? "Your generated content is saved in the local trace. Progress stays in this tab." : "A course built around your experience, ambition, and available time."}</p><span>One step at a time.</span></footer>
+    <footer className="site-footer"><span>Feynman.study</span><p>{step === "course" ? "Progress stays in this tab. Export your course before refreshing." : "A course built around your experience, ambition, and available time."}</p><span>Learn faster. Understand deeper. Get ahead.</span></footer>
   </div>;
 }

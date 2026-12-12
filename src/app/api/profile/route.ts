@@ -3,7 +3,7 @@ import { AppError, jsonResponse, readBody } from "@/lib/server/http";
 import { generateStructured } from "@/lib/server/gemini";
 import { extractionPrompt } from "@/lib/server/prompts";
 import { tracedRequest } from "@/lib/server/trace-request";
-import { recordEvent, saveResume } from "@/lib/server/trace-store";
+import { recordEvent, saveResume } from "@/lib/server/persistence";
 
 export const runtime = "nodejs";
 export const maxDuration = 240;
@@ -26,8 +26,9 @@ export async function POST(request: Request) {
     }
     let filename = "resume.pdf";
     try { filename = decodeURIComponent(request.headers.get("x-resume-filename") || "resume.pdf"); } catch { /* Keep the fallback for malformed headers. */ }
-    const artifact = saveResume(trace.sessionId, bytes, filename);
-    recordEvent(trace, "resume_saved", artifact);
+    const artifact = process.env.NODE_ENV !== "production" && process.env.ENABLE_LOCAL_RESUME_RETENTION === "true"
+      ? await saveResume(trace.sessionId, bytes, filename) : null;
+    if (artifact) await recordEvent(trace, "resume_saved", artifact);
     const profile = await generateStructured({
       name: "resume_profile",
       schema: extractionSchema,
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
       maxOutputTokens: 5000,
       signal: request.signal,
       trace,
-      metadata: { resumeArtifactId: artifact.id, resumeSha256: artifact.sha256 },
+      metadata: artifact ? { resumeArtifactId: artifact.id, resumeSha256: artifact.sha256 } : {},
     });
     if (!profile.isResume) throw new AppError(422, "We could not read a resume from this PDF. Please upload a readable, unlocked resume PDF.");
     return jsonResponse({ profile });

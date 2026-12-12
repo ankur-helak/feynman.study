@@ -21,6 +21,7 @@ function requestOrigin(request: Request): string | null {
 }
 
 export function guardRequest(request: Request, operation: string) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AppError(403, "Please make this request from the application.");
   const origin = request.headers.get("origin");
   if (origin && origin !== requestOrigin(request)) {
     throw new AppError(403, "Please make this request from the application.");
@@ -38,7 +39,7 @@ export function guardRequest(request: Request, operation: string) {
 
 // Read a bounded stream rather than trusting Content-Length or buffering an
 // unlimited JSON/PDF body. This also covers chunked requests.
-export async function readBody(request: Request, maxBytes: number): Promise<Uint8Array> {
+export async function readBody(request: Pick<Request, "headers" | "body">, maxBytes: number): Promise<Uint8Array> {
   if (Number(request.headers.get("content-length")) > maxBytes) {
     throw new AppError(413, "This upload or request is too large.");
   }

@@ -1,0 +1,10 @@
+# Copy to .dev.vars for LOCAL Worker preview only. Never commit populated files.
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.8-flash
+YOUTUBE_API_KEY=
+NEXT_PUBLIC_APP_URL=http://127.0.0.1:8787
+NEXT_PUBLIC_SUPABASE_URL=https://cmxzojwgwofbfzuuywki.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+ENABLE_DEBUG_TRACING=false
+ENABLE_LOCAL_RESUME_RETENTION=false
+ENABLE_GEMINI_VIDEO_ANALYSIS=false

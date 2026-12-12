@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "feynman-study",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  "workers_dev": true,
+  "vars": {
+    "NEXT_PUBLIC_APP_URL": "https://feynman.study",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://cmxzojwgwofbfzuuywki.supabase.co",
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    "ENABLE_VIDEO_RESOURCES": "false",
+    "ENABLE_GEMINI_VIDEO_ANALYSIS": "false",
+    "ENABLE_DEBUG_TRACING": "false",
+    "ENABLE_LOCAL_RESUME_RETENTION": "false"
+  }
+}

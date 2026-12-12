@@ -54,7 +54,7 @@ export function closeTraceStores() {
 // inline PDF bytes must never be copied into trace JSON. The PDF is a separate
 // private artifact. Also redact configured keys if a provider echoes one in text.
 export function sanitizeTrace(value: unknown): unknown {
-  const keys = [process.env.GEMINI_API_KEY, process.env.OPENAI_API_KEY, process.env.OPEN_AI_KEY].filter((key): key is string => !!key?.trim()).map((key) => key.trim());
+  const keys = [process.env.GEMINI_API_KEY, process.env.YOUTUBE_API_KEY, process.env.OPENAI_API_KEY, process.env.OPEN_AI_KEY].filter((key): key is string => !!key?.trim()).map((key) => key.trim());
   function visit(item: unknown): unknown {
     if (typeof item === "string") {
       let text = item;
@@ -75,11 +75,12 @@ export function sanitizeTrace(value: unknown): unknown {
   return visit(value);
 }
 function encode(value: unknown) { return JSON.stringify(sanitizeTrace(value)); }
+function rawTracing() { return process.env.ENABLE_DEBUG_TRACING === "true"; }
 export function validId(id: string) { return z.uuid().safeParse(id).success; }
 
 export function createSession(initialInput: unknown): TraceSession {
   const now = new Date().toISOString();
-  const session = { id: randomUUID(), createdAt: now, updatedAt: now, initialInput: sanitizeTrace(initialInput) };
+  const session = { id: randomUUID(), createdAt: now, updatedAt: now, initialInput: rawTracing() ? sanitizeTrace(initialInput) : null };
   database().prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)").run(session.id, now, now, encode(session.initialInput));
   return session;
 }
@@ -111,7 +112,7 @@ export function startStep(context: Omit<TraceContext, "stepId">, options: {
     attempt: options.attempt ?? null, status: "started", startedAt: new Date().toISOString(), endedAt: null, durationMs: null,
     provider: options.provider ?? null, requestedModel: options.model ?? null, model: options.model ?? null,
     providerRequestId: null, providerResponseId: null,
-    input: options.input ?? null, output: null, error: null, metadata: options.metadata ?? {}, usage: null, cost: null,
+    input: rawTracing() ? options.input ?? null : null, output: null, error: null, metadata: options.metadata ?? {}, usage: null, cost: null,
   };
   const result = database().prepare("INSERT INTO trace_steps(id,session_id,run_id,parent_id,kind,name,status,started_at,document_json) VALUES (?,?,?,?,?,?,?,?,?)")
     .run(step.id, step.sessionId, step.runId, step.parentId, step.kind, step.name, step.status, step.startedAt, encode(step));
@@ -123,7 +124,7 @@ export function startStep(context: Omit<TraceContext, "stepId">, options: {
 export function finishStep(step: TraceStep, patch: Partial<Pick<TraceStep,
   "status" | "output" | "error" | "metadata" | "usage" | "cost" | "providerRequestId" | "providerResponseId" | "model"
 >>, durationMs: number) {
-  const completed = { ...step, ...patch, endedAt: new Date().toISOString(), durationMs };
+  const completed = { ...step, ...patch, ...(!rawTracing() ? { input: null, output: null, error: null } : {}), endedAt: new Date().toISOString(), durationMs };
   database().prepare("UPDATE trace_steps SET status=?,ended_at=?,duration_ms=?,document_json=? WHERE id=?")
     .run(completed.status, completed.endedAt, durationMs, encode(completed), step.id);
   touch(step.sessionId);

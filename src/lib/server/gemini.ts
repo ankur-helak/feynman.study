@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { AppError } from "./http";
+import { AppError, readBody } from "./http";
 import { estimateCost, normalizeGeminiUsage } from "./pricing";
-import { finishStep, startStep, type TraceContext } from "./trace-store";
+import { finishStep, startStep, type TraceContext } from "@/lib/server/persistence";
 import type { ModelCost, TokenUsage } from "../tracing";
 
 const defaultModel = "gemini-3.8-flash";
@@ -50,7 +50,7 @@ export async function generateStructured<T>(options: {
   };
   const started = performance.now();
   const requestedAt = new Date();
-  const step = options.trace ? startStep(options.trace, {
+  const step = options.trace ? await startStep(options.trace, {
     name: options.name, kind: "generation", input: payload, parentId: options.trace.stepId,
     provider: "google", model, attempt: options.attempt ?? 1,
     metadata: { promptVersion: `${options.name}-v1`, ...options.metadata },
@@ -81,7 +81,8 @@ export async function generateStructured<T>(options: {
       });
       metadata.httpStatus = response.status;
       providerRequestId = response.headers.get("x-request-id");
-      text = await response.text();
+      // Bound response buffering as well as model output tokens.
+      text = new TextDecoder().decode(await readBody(response, 2_000_000));
     } catch (error) {
       if (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) throw new AppError(504, "Generation took too long or was cancelled. Please try again.");
       throw new AppError(502, "Could not reach Gemini. Check your internet connection and try again.");
@@ -128,7 +129,7 @@ export async function generateStructured<T>(options: {
     throw error;
   } finally {
     const durationMs = performance.now() - started;
-    if (step) finishStep(step, {
+    if (step) await finishStep(step, {
       status: failure ? "error" : "completed", output: rawOutput, error: failure, usage, cost,
       model: actualModel, providerRequestId, providerResponseId, metadata,
     }, durationMs);

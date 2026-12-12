@@ -18,6 +18,8 @@ const originalModel = process.env.GEMINI_MODEL;
 const originalTraceDirectory = process.env.TRACE_DATA_DIR;
 let traceDirectory: string;
 beforeEach(() => {
+  process.env.ENABLE_DEBUG_TRACING = "true";
+  process.env.ENABLE_LOCAL_RESUME_RETENTION = "true";
   process.env.GEMINI_API_KEY = "test-placeholder-key"; delete process.env.GEMINI_MODEL;
   traceDirectory = mkdtempSync(join(tmpdir(), "nextstep-route-test-")); process.env.TRACE_DATA_DIR = traceDirectory;
   mock.method(console, "info", () => {});

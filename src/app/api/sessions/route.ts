@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { paceSchema } from "@/lib/schemas";
 import { AppError, errorResponse, guardRequest, jsonResponse, readJson } from "@/lib/server/http";
-import { createSession } from "@/lib/server/trace-store";
+import { createSession } from "@/lib/server/persistence";
+import { authentication } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 const initialInputSchema = z.object({
@@ -11,8 +12,9 @@ const initialInputSchema = z.object({
 export async function POST(request: Request) {
   try {
     guardRequest(request, "session");
-    if (request.headers.get("x-trace-consent") !== "true") throw new AppError(400, "Please agree to saving your resume and session trace before continuing.");
+    if (process.env.NODE_ENV === "production" || process.env.PERSISTENCE_BACKEND === "supabase") await authentication.requireUser();
+    if (request.headers.get("x-trace-consent") !== "true") throw new AppError(400, "Please agree to processing your learning session before continuing.");
     const input = await readJson(request, initialInputSchema);
-    return jsonResponse({ sessionId: createSession(input).id }, 201);
+    return jsonResponse({ sessionId: (await createSession(input)).id }, 201);
   } catch (error) { return errorResponse(error); }
 }

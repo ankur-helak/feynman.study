@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { requireLocalDebug } from "@/lib/server/debug-access";
-import { getSession, sessionArtifacts, sessionSteps } from "@/lib/server/trace-store";
+import { getSession, sessionArtifacts, sessionSteps } from "@/lib/server/persistence";
 import { formatDuration, formatUsd, summarizeSteps, type TraceStep } from "@/lib/tracing";
 
 export const dynamic = "force-dynamic";
@@ -43,10 +43,10 @@ function StepView({ step, allSteps }: { step: TraceStep; allSteps: TraceStep[] }
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
   try { requireLocalDebug(await headers()); } catch { notFound(); }
   const { sessionId } = await params;
-  const session = getSession(sessionId);
+  const session = await getSession(sessionId);
   if (!session) notFound();
-  const steps = sessionSteps(sessionId);
-  const artifacts = sessionArtifacts(sessionId);
+  const steps = await sessionSteps(sessionId);
+  const artifacts = await sessionArtifacts(sessionId);
   const totals = summarizeSteps(steps);
   const models = [...new Set(steps.filter((step) => step.kind === "generation").map((step) => `${step.provider} / ${step.model}`))];
   return <main className="trace-page">

@@ -1,13 +1,13 @@
 import { requireLocalDebug } from "@/lib/server/debug-access";
 import { AppError, errorResponse } from "@/lib/server/http";
-import { readResume } from "@/lib/server/trace-store";
+import { readResume } from "@/lib/server/persistence";
 
 export const runtime = "nodejs";
 export async function GET(request: Request, { params }: { params: Promise<{ sessionId: string; artifactId: string }> }) {
   try {
     requireLocalDebug(request.headers);
     const { sessionId, artifactId } = await params;
-    const saved = readResume(sessionId, artifactId);
+    const saved = await readResume(sessionId, artifactId);
     if (!saved) throw new AppError(404, "Resume not found in this session.");
     return new Response(new Uint8Array(saved.bytes), { headers: {
       "Content-Type": "application/pdf", "Cache-Control": "no-store",

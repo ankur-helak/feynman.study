@@ -3,7 +3,7 @@ import { AppError, jsonResponse, readJson } from "@/lib/server/http";
 import { generateStructured } from "@/lib/server/gemini";
 import { lessonPrompt } from "@/lib/server/prompts";
 import { tracedRequest } from "@/lib/server/trace-request";
-import { recordEvent } from "@/lib/server/trace-store";
+import { recordEvent } from "@/lib/server/persistence";
 
 export const runtime = "nodejs";
 export const maxDuration = 240;
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     if (!selectedLesson || scheduleErrors(course, learner.pace).length) {
       throw new AppError(400, "Please select a lesson from your generated course.");
     }
-    recordEvent(trace, "lesson_selected", { ...learner, weekIndex, lessonIndex, course, courseRunId: request.headers.get("x-course-run-id") });
+    await recordEvent(trace, "lesson_selected", { ...learner, weekIndex, lessonIndex, course, courseRunId: request.headers.get("x-course-run-id") });
     const lesson = await generateStructured({
       name: "career_lesson",
       schema: lessonSchema,

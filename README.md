@@ -1,176 +1,74 @@
-# Nextstep
+# Feynman.study
 
-A local vertical slice for personalised career learning: upload a PDF resume, confirm your profile, choose a target role within your current industry, set **hours per week and number of weeks**, and work through a generated course.
+Learn faster. Understand deeper. Get ahead.
 
-## Run locally
+Feynman.study is an AI learning platform. The existing resume-based career course remains its first learning mode: upload a PDF, review the extracted profile, choose a target role and schedule, generate a course, then read lessons, practise and take quizzes. This milestone aligns infrastructure; it adds no sign-in screens, dashboard or video recommendation experience.
 
-Requires Node.js 22. The project includes a lockfile.
+## Local development
+
+Use Node.js 22 and npm:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open **http://127.0.0.1:3000**. The server binds only to your computer's loopback interface.
+Open http://127.0.0.1:3000. Put configuration in a git-ignored `.env.local`; consult `.env.example`. Existing `.env` Gemini settings remain valid. Do not replace populated environment files with examples. Local development uses private SQLite operational traces by default and continues to work without Supabase credentials. Raw requests/responses require `ENABLE_DEBUG_TRACING=true`. Retaining original PDF files additionally requires `ENABLE_LOCAL_RESUME_RETENTION=true`; otherwise PDFs are transient.
 
-Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey) and set these values in `.env`:
+For local raw tracing, restart the dev server after setting the flags, then visit `/debug/sessions`. `npm run trace` also works while the server is stopped. `.data/` is private, git-ignored and retained until manually deleted. Do not use real personal resumes unless authorised to process them through Gemini. Existing debug records from earlier versions are not automatically erased.
 
-```dotenv
-GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-3.8-flash
-```
+## Stack
 
-[Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) is the default model. It supports PDF input and structured JSON output for resume extraction, course planning, and lesson generation. Any model override must support both features through the Gemini Developer API. Restart the app after changing `.env`. Keep the key server-side and keep `.env` out of Git.
+Next.js 16.5.1 App Router, React 19.2.8, TypeScript 5.9.3, native CSS, Phosphor icons, Zod 4.6.7, Gemini Developer API, Supabase JS 2.120.0 / SSR 0.12.7, OpenNext Cloudflare 1.21.0 and Wrangler 4.173.1. Next.js and Zod were updated for adapter compatibility and security; a patched Terser transitive override is documented in `docs/decisions.md`.
 
-## The user flow
-
-1. Upload an unlocked PDF resume, enter the target role, set weekly hours and weeks, and consent to sending it to Google Gemini and saving a private local copy with the session trace.
-2. Review and correct the extracted current role, industry, experience summary, and skills. View resume evidence and extraction uncertainties.
-3. Generate a complete weekly course outline. Each week has objectives, lessons, an estimated workload, and a deliverable. The course explains its personalisation, scope, and final project.
-4. Open a lesson to generate explanations, an industry example, an exercise, and a knowledge check. Reopening a generated lesson reuses it for the current session.
-5. Check answers, review explanations, and mark the lesson complete. Completion is self-reported; exercise notes are not graded. Export the course as JSON if you want a copy before refreshing.
-
-The app accepts 0.5–30 hours per week, in half-hour steps, and 1–52 whole weeks. For example, 5 hours × 8 weeks gives a 40-hour budget. Lesson estimates include reading, exercises, quizzes, and final project work. Estimates still need human evaluation.
-
-## Architecture
-
-This is a single Next.js App Router application using React, TypeScript, Zod, Phosphor icons, and native CSS. A private SQLite database stores development session traces; there is no user authentication in this local slice. Node 22's built-in SQLite module is experimental and may print an experimental-feature warning.
-
-```text
-src/app/
-  page.tsx                 Application entry point
-  globals.css              Shared design tokens and responsive layouts
-  api/profile/route.ts     Validate PDF and extract the profile
-  api/course/route.ts      Generate and validate the weekly course
-  api/lesson/route.ts      Generate a selected lesson
-src/components/
-  career-app.tsx           Upload, profile review, and course state
-  lesson-view.tsx          Lesson reading, exercise notes, and quiz
-src/lib/
-  schemas.ts               Shared types, validation, and schedule checks
-  server/http.ts           Bounded request reading, errors, request guards
-  server/gemini.ts         Server-only Gemini integration
-  server/prompts.ts        Extraction, course, and lesson instructions
-  tracing.ts               Shared trace types, display helpers, and totals
-  server/trace-store.ts     SQLite persistence and private PDF artifacts
-  server/trace-request.ts   Session/run correlation for route handlers
-  server/pricing.ts         Token normalization and versioned USD price snapshots
-  server/debug-access.ts    Development-only access boundary for private traces
-tests/
-  fixtures.ts              Fictional example data
-  routes.test.ts           Route flow and provider failure handling
-  schedule.test.ts         Learning budget and quiz constraints
-```
-
-The **application backend calls `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`**. The browser only calls the application's `/api/*` routes. The API key never enters client components.
-
-All three generation routes use Gemini's REST API through native `fetch`. The API receives a JSON schema derived from Zod. The server validates the returned JSON and checks the course schedule before sending it to the browser.
-
-### Schedule handling
-
-The model gets both schedule dimensions and the total learning budget. After generation, application code checks:
-
-- The plan has exactly the requested number of weeks.
-- Weeks are numbered consecutively.
-- Each week's lesson estimates fit within that week's available minutes.
-- A suggested longer schedule does not shorten the user's chosen schedule.
-
-If a course fails those checks, the backend makes one corrective generation attempt. If it still fails, the app shows an error instead of returning an invalid course. This can incur a second API charge. Other provider errors are not automatically retried.
-
-A broad goal can produce a **focused foundation** course, with uncovered areas and a suggested longer duration. The actual plan stays within the user's chosen weeks. Completing a course is not presented as proof of role proficiency or guaranteed job readiness.
-
-### Data handling
-
-- The app checks PDF content type, header, end marker, and a 3 MB size limit. Gemini reads the file and may reject password-protected or damaged PDFs.
-- The app sends the original PDF inline to Google Gemini and saves a private copy under `.data/resumes/`. SQLite records the original filename, byte count, SHA-256 hash, and artifact ID. Storage filenames use generated UUIDs.
-- Use a fictional resume for free-tier testing. For real resumes containing personal information, use a billing-enabled Gemini API project and review [Google's Gemini API terms](https://ai.google.dev/gemini-api/terms).
-- The extraction prompt asks Gemini to omit names, contact details, addresses, and other personal identifiers from the generated profile.
-
-- The application's working UI state stays in React memory. Refreshing clears that UI and lesson progress; captured inputs, profile responses, profile corrections, generated courses, and generated lessons remain available in the local trace viewer. The app does not yet restore an interactive learning journey from a trace. Exercise notes are not submitted or retained by the backend.
-- Course export includes the target role, industry, pace, course, generated lessons, and completion IDs. It excludes the original PDF and extracted profile, but generated content can still reflect the user's work experience.
-- Terminal logs contain session/run IDs, provider/model names, timing, token counts, and estimated cost. Full model requests, responses, validated application outputs, errors, and usage are saved privately in SQLite. Inline PDF bytes and API credentials are redacted from trace JSON; the original PDF is kept as a separate artifact.
-- Browser origins and request sizes are checked. The rate limit is a small per-process guard. It is not authentication or a substitute for shared limits in a public deployment.
-
-## Inspect a session trace
-
-After restarting `npm run dev`, open **http://localhost:3000/debug/sessions** (or use the same host you use for the app). The app shows a session ID with Copy and Inspect controls once a new upload begins. Choosing a different PDF starts a new session; retries and course edits stay in the current one. Each application request gets a distinct run ID, and every model attempt is recorded separately within that run.
-
-The local viewer includes:
-
-- Search by full session ID or a substring.
-- Original target role, hours/week, weeks, and resume metadata.
-- Downloads of the original PDF resumes.
-- Extracted profiles, confirmed profiles, and a before/after list of user corrections.
-- Exact model prompts and settings, raw responses, validation failures, retries, and final application outputs.
-- Per-call provider, requested/returned model, provider request/response IDs, start/end times, duration, and token usage.
-- Per-call, per-operation, and session cost estimates, including unsuccessful and corrective generations with reported usage.
-- Full trace export as JSON.
-
-New generations are recorded under the `google` provider. Existing traces retain their original provider labels and saved cost estimates.
-
-The database is `.data/traces.sqlite`. `.data/` is ignored by Git and is not a public asset directory. Set `TRACE_DATA_DIR` to an absolute directory to put these records elsewhere. Files and directories are created with owner-only permissions. Records and PDFs are retained until you delete them; no automatic expiry has been added. To clear all local traces, stop the app and remove your configured trace-data directory. Existing sessions from before tracing was added cannot be reconstructed.
-
-The trace pages, JSON export, and PDF download endpoints are available only in `development` on loopback hosts. They return 404 in production. This is a development access boundary, not a multi-user authorization system; a session ID is not a login credential.
-
-CLI queries work even when the server is stopped:
-
-```sh
-npm run trace
-npm run trace -- YOUR_SESSION_UUID
-npm run trace -- YOUR_SESSION_UUID --json
-```
-
-The JSON export contains private user content. It omits PDF binary data; artifact IDs identify separately stored PDFs.
-
-For direct SQL, use a read-only SQLite connection:
-
-```sql
-SELECT sequence, run_id, name, kind, status, duration_ms,
-       json_extract(document_json, '$.provider') AS provider,
-       json_extract(document_json, '$.model') AS model,
-       json_extract(document_json, '$.usage.totalTokens') AS tokens,
-       json_extract(document_json, '$.cost.usd') AS estimated_usd
-FROM trace_steps
-WHERE session_id = 'YOUR_SESSION_UUID'
-ORDER BY sequence;
-```
-
-### Cost and timing semantics
-
-The trace records Gemini's prompt, cached, candidate, thinking, and total tokens from the response. Estimated output costs include candidate and thinking tokens. The raw response retains the original usage metadata.
-
-The pricebook uses [Google's published standard paid-tier rates](https://aistudio.google.com/docs/models/gemini-3.8-flash#pricing) for Gemini 3.8 Flash. Rates are USD per million tokens.
-
-| Rate period | Input | Cached input | Output including thinking |
-| --- | ---: | ---: | ---: |
-| Through December 31, 2026 | 0.75 | 0.075 | 3.75 |
-| Starting January 1, 2027 | 1.50 | 0.15 | 7.50 |
-
-Each call saves the rates, source, verification date, and category breakdown. The app estimates usage at published paid-tier rates even when the project has free quota.
-
-Unknown models, unknown prices, missing billable counts, and interrupted responses yield **unknown cost**, never zero. Session totals clearly label unpriced calls. Account credits, taxes, negotiated discounts, regional premiums, and infrastructure cost are not included. Both attempts count when a course needs correction, even if the first output was rejected.
-
-Timing uses a monotonic clock. Root request duration includes application work and model calls. Generation duration includes the upstream call, response reading, and structured output validation. Session active-request totals sum root requests once; they do not double-count nested generation time or include time spent reviewing the profile. Instant event markers such as profile confirmation have zero duration. A process crash can leave a step marked unfinished rather than falsely recording success.
-
-## Verification
+## Worker build and preview
 
 ```sh
 npm run typecheck
 npm test
 npm run build
+npm run build:worker
+npm run check:worker-bundle
+npm run preview:worker
+# In a second terminal:
+npm run test:worker
 ```
 
-Tests stub the provider network boundary and exercise the actual route handlers. They cover the full PDF → profile → course → lesson contract, both learning pace dimensions, per-week budgets, invalid PDFs, consent, course correction, invalid lesson selection, credentials, provider failures, refusals, malformed output, and request-size limits. They make no paid API calls.
+`npm run preview` builds and starts local workerd in one command. It uses git-ignored `.dev.vars` (template: `.dev.vars.example`). A local `.dev.vars` was prepared from the existing Gemini configuration without changing `.env`. Public `NEXT_PUBLIC_*` configuration must also be present at build time. Never put Gemini or YouTube keys in public variables.
 
-The test suite also verifies persistence across database reopen, session correlation, original PDF retrieval, profile changes, per-attempt accounting, cached-token and cache-write pricing, reasoning-token handling, unknown costs, secret redaction, and restrictions on trace downloads. Tests use disposable directories and fictional documents; they do not modify development traces or make paid API calls.
+Every Worker build sanitises OpenNext's generated environment module, removes generated dotenv copies and scans the entire output for embedded API credentials. Keep these build gates in place; run the repository scripts rather than invoking the adapter build directly.
 
-To verify live generation, run the app on a machine with internet access and upload a resume you are authorised to process. Check the generated content manually: resume extraction accuracy, relevance to the user's industry and target role, lesson order, time estimates, and factual quality. Structured output validation checks shape and scheduling, not the truth of the teaching content.
+Production builds always select Supabase persistence, including `npm run start`. Local workerd therefore checks the production architecture, not SQLite. It requires the Supabase publishable key, applied migrations and a signed-in session to generate content. Authentication clients and cookie refresh are ready; sign-in UI is intentionally deferred. Without those settings preview still renders the existing public UI and safely rejects generation. Set `PERSISTENCE_BACKEND=supabase` to exercise the same persistence in ordinary development once authentication is connected.
 
-## Next increments
+After explicit approval, `npm run deploy` builds and deploys Worker `feynman-study`. No custom domain route or account identifier is configured, so DNS and unrelated Workers remain untouched. See [deployment instructions](docs/deployment.md).
 
-1. Validate course usefulness with representative resumes and role transitions.
-2. Add Supabase Auth and saved courses with per-user access controls.
-3. Add verified learning sources and current role requirements.
-4. Add assessment-based personalisation and adaptation from progress.
+## Persistence and privacy
 
-Before public hosting, add authentication, distributed rate limits, abuse controls, and durable generation jobs. Profile and lesson requests can take up to three minutes. Course attempts are limited to 110 seconds each, leaving room for one corrective attempt within the course route's 240-second limit. Hosting runtime limits must accommodate that or the work must move to a job runner.
+`src/lib/server/persistence.ts` is the asynchronous boundary. Development selects `trace-store.ts` (SQLite and optional private PDF artifacts). Production selects `trace-supabase.ts`, saves user-owned sessions, confirmed profiles and generated learning outputs, and keeps only sanitised operational metadata. The production bundle check rejects local SQLite code. Raw provider JSON, prompts, resume files and provider error bodies are not persisted in production.
+
+The migration under `supabase/migrations/` creates `learning_sessions`, `generation_runs` and `learning_artifacts`, with ownership, RLS, foreign keys, explicit grants, timestamps and atomic output/status persistence. No secret/service-role Supabase credential is required. These user-owned operational records are not a tamper-proof billing ledger. Hosted migrations have NOT been applied.
+
+The existing interactive state and progress remain in React memory. Refresh restoration, saved exercise notes and durable progress UI are future product work. JSON course export remains available.
+
+## API integrations
+
+Gemini integration, prompts, structured Zod contracts, schedule constraints, bounded provider timeout and one course correction attempt are preserved. The configured model remains `gemini-3.8-flash`; other models require quality/schema evaluation first. Provider response buffering is capped at 2 MB; uploads remain capped at 3 MB.
+
+`src/lib/server/youtube.ts` provides bounded embeddable video search and batched full public video metadata retrieval, with response validation, timeouts and safe errors. It exposes no public endpoint or recommendation UI, and does not store/cache metadata. Future metadata persistence must implement refresh/deletion within YouTube policy deadlines. Future playback uses official embeds, chapter timestamps come from creator descriptions, and Gemini text models rank existing candidates. Full-video analysis stays disabled.
+
+## Additional checks
+
+```sh
+npm run check:secrets
+npm run test:rls          # Disposable LOCAL PostgreSQL, never hosted Supabase
+npm run smoke:integrations # One tiny Gemini request; one YouTube search+batch if configured
+npm run probe:worker     # Isolated synthetic workerd benchmark on port 8788
+```
+
+RLS tests require local PostgreSQL binaries; set `PG_TEST_BIN` if they are not at `/opt/homebrew/opt/postgresql@17/bin`. The probe uses fictional fixtures and mocked Supabase authentication; fetch http://127.0.0.1:8788 to collect measurements. It is never included in the deployed application. Integration smoke tests consume real API quota only when corresponding keys are configured. Automated unit tests never call paid providers.
+
+## Readiness
+
+Ready for continued local development. Not ready for public signup or production release: authentication UI, hosted migration approval, real authenticated Supabase verification, shared abuse/cost controls and production CPU/memory measurement remain outstanding. Workers Free allows 10 ms CPU and 128 MB memory; local preview does not enforce or prove those limits. Synchronous network wait does not itself count as CPU. The 3 MB PDF synthetic probe took about 11 ms elapsed locally, so Free-plan suitability needs explicit validation before beta. No plan upgrade has been made.
+
+See [architecture](docs/architecture.md), [infrastructure](docs/infrastructure.md), [decisions](docs/decisions.md), [verification](docs/verification.md) and [roadmap](docs/roadmap.md). Feynman.study is not affiliated with or endorsed by Richard Feynman or his estate.
