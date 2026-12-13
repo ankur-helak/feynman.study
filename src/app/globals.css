@@ -358,3 +358,14 @@ progress::-webkit-progress-value { background: var(--green); }
   .trace-step-title h3 { font-size: 16px; }
   .session-strip { padding: 0 22px; }
 }
+
+.account-card { width: min(100% - 40px, 460px); margin: 64px auto; background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 5vw, 40px); }
+.account-card h1, .my-course h2 { margin: 0 0 12px; }
+.account-form { display: grid; gap: 10px; margin: 22px 0 14px; }
+.account-form button { justify-self: start; margin-top: 10px; }
+.account-nav { display: flex; gap: 14px; align-items: center; }
+.my-courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; padding: 0; list-style: none; }
+.my-course { display: grid; background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.my-course progress { width: 100%; margin: 8px 0 18px; accent-color: var(--green); }
+.my-course a { justify-self: start; }
+@media (max-width: 560px) { .account-card { margin-block: 30px; } }

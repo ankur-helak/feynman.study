@@ -11,10 +11,11 @@ import {
   type Course, type CourseRequest, type Extraction, type Lesson, type Profile,
 } from "@/lib/schemas";
 import LessonView from "./lesson-view";
+import { signOut } from "@/app/auth/actions";
+import { firstLesson, lessonKey as positionKey, type ProgressUpdate, type SavedCourse, type Selection } from "@/lib/learning";
 
 type Step = "setup" | "review" | "course";
 type Busy = "profile" | "course" | "lesson" | null;
-type Selection = { weekIndex: number; lessonIndex: number };
 
 function formatMinutes(minutes: number) {
   const hours = Math.floor(minutes / 60);
@@ -31,41 +32,40 @@ async function readResponse(response: Response) {
   return body;
 }
 
-export default function CareerApp() {
-  const [step, setStep] = useState<Step>("setup");
+export default function CareerApp({ durable = false, initial }: { durable?: boolean; initial?: SavedCourse }) {
+  const [step, setStep] = useState<Step>(initial ? "course" : "setup");
   const [file, setFile] = useState<File | null>(null);
-  const [targetRole, setTargetRole] = useState("");
-  const [hours, setHours] = useState("5");
-  const [weeks, setWeeks] = useState("8");
+  const [targetRole, setTargetRole] = useState(initial?.learner.targetRole ?? "");
+  const [hours, setHours] = useState(initial?.learner.pace.hoursPerWeek.toString() ?? "5");
+  const [weeks, setWeeks] = useState(initial?.learner.pace.weeks.toString() ?? "8");
   const [consent, setConsent] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [extraction, setExtraction] = useState<Extraction | null>(null);
-  const [profile, setProfile] = useState<Profile>({ currentRole: "", industry: "", summary: "", skills: [] });
-  const [skillText, setSkillText] = useState("");
-  const [course, setCourse] = useState<Course | null>(null);
-  const [learner, setLearner] = useState<CourseRequest | null>(null);
-  const [selection, setSelection] = useState<Selection>({ weekIndex: 0, lessonIndex: 0 });
-  const [lessons, setLessons] = useState<Record<string, Lesson>>({});
-  const [completed, setCompleted] = useState<Set<string>>(new Set());
-  const [openWeek, setOpenWeek] = useState(0);
+  const [profile, setProfile] = useState<Profile>(initial?.learner.profile ?? { currentRole: "", industry: "", summary: "", skills: [] });
+  const [skillText, setSkillText] = useState(initial?.learner.profile.skills.join(", ") ?? "");
+  const [course, setCourse] = useState<Course | null>(initial?.course ?? null);
+  const [learner, setLearner] = useState<CourseRequest | null>(initial?.learner ?? null);
+  const [selection, setSelection] = useState<Selection>(initial?.lastOpened ?? firstLesson);
+  const [lessons, setLessons] = useState<Record<string, Lesson>>(initial?.lessons ?? {});
+  const [completed, setCompleted] = useState(() => new Set(Object.keys(initial?.progress ?? {}).filter((key) => initial?.progress[key]?.completed)));
+  const [openWeek, setOpenWeek] = useState(initial?.lastOpened.weekIndex ?? 0);
+  const [progress, setProgress] = useState(initial?.progress ?? {});
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [courseRunId, setCourseRunId] = useState<string | null>(null);
-  const sessionRef = useRef<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(initial?.sessionId ?? null);
+  const [courseRunId, setCourseRunId] = useState<string | null>(initial?.runId ?? null);
+  const sessionRef = useRef<string | null>(initial?.sessionId ?? null);
   const controller = useRef<AbortController | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lessonPanel = useRef<HTMLElement>(null);
 
-  // Interactive state remains in memory for this foundation milestone. The
-  // production adapter persists outputs; restoration UI is a later increment.
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => { heading.current?.focus(); }, [step]);
 
   const totalHours = Number(hours) * Number(weeks);
-  const lessonKey = `${selection.weekIndex}-${selection.lessonIndex}`;
+  const lessonKey = positionKey(selection);
   const activeLesson = lessons[lessonKey];
   const activePlan = course?.weeks[selection.weekIndex]?.lessons[selection.lessonIndex];
   const totalLessons = course?.weeks.reduce((sum, week) => sum + week.lessons.length, 0) ?? 0;
@@ -153,6 +153,12 @@ export default function CareerApp() {
       const body = await readResponse(response);
       const generated = courseSchema.parse(body.course);
       if (request.signal.aborted) return;
+      if (durable) {
+        const id = response.headers.get("x-artifact-id");
+        if (!id) throw new Error("The course was generated but could not be opened. Check My Courses.");
+        window.location.assign(`/learn/${id}`);
+        return;
+      }
       setCourse(generated); setLearner(candidate.data); setLessons({}); setCompleted(new Set());
       setCourseRunId(response.headers.get("x-run-id"));
       setSelection({ weekIndex: 0, lessonIndex: 0 }); setOpenWeek(0); setStep("course");
@@ -164,20 +170,40 @@ export default function CareerApp() {
     finally { setBusy(null); }
   }
 
+  async function saveProgress(update: ProgressUpdate) {
+    if (!initial) return;
+    const response = await fetch(`/api/learning/${initial.id}/progress`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(update),
+    });
+    await readResponse(response);
+    if (update.kind === "open") return;
+    const key = positionKey(update);
+    setProgress((previous) => {
+      const item = previous[key] ?? { notes: "", completed: false, attempt: null };
+      switch (update.kind) {
+        case "notes": return { ...previous, [key]: { ...item, notes: update.notes } };
+        case "quiz": return { ...previous, [key]: { ...item, attempt: { id: update.attemptId, answers: update.answers } } };
+        case "complete": return { ...previous, [key]: { ...item, completed: true } };
+      }
+    });
+  }
+
   async function openLesson(next: Selection) {
     if (busy || !course || !learner) return;
-    setSelection(next); setError("");
-    // On phones the curriculum sits above the reading area. Bring the selected
-    // lesson into view, while respecting the device's reduced-motion preference.
-    if (window.matchMedia("(max-width: 760px)").matches) {
-      lessonPanel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
-    }
-    const key = `${next.weekIndex}-${next.lessonIndex}`;
-    if (lessons[key]) return;
+    const key = positionKey(next);
+    if (key === lessonKey && activeLesson) return;
     const request = startRequest("lesson");
     try {
+      await saveProgress({ ...next, kind: "open" });
+      if (request.signal.aborted) return;
+      setSelection(next); setOpenWeek(next.weekIndex);
+      // Bring the reading area into view on phones.
+      if (window.matchMedia("(max-width: 760px)").matches) {
+        lessonPanel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+      }
+      if (lessons[key]) return;
       const traceSessionId = await ensureSession(request.signal);
-      const response = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json", "X-Session-Id": traceSessionId, ...(courseRunId ? { "X-Course-Run-Id": courseRunId } : {}) }, body: JSON.stringify({ ...learner, course, ...next }), signal: request.signal });
+      const response = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json", "X-Session-Id": traceSessionId, ...(courseRunId ? { "X-Course-Run-Id": courseRunId } : {}), ...(initial ? { "X-Course-Id": initial.id } : {}) }, body: JSON.stringify({ ...learner, course, ...next }), signal: request.signal });
       const body = await readResponse(response);
       const generated = lessonSchema.parse(body.lesson);
       if (request.signal.aborted) return;
@@ -208,7 +234,7 @@ export default function CareerApp() {
       <nav className="step-nav" aria-label="Your learning plan progress">
         {[{ id: "setup", name: "Your goal" }, { id: "review", name: "Your profile" }, { id: "course", name: "Your course" }].map((item, index) => <span key={item.id} className={`step-item ${step === item.id ? "current" : ""}`} aria-current={step === item.id ? "step" : undefined}><span className="step-number">{index + 1}</span>{item.name}</span>)}
       </nav>
-      <span className="header-note"><Leaf size={17} /> Built around you</span>
+      {durable ? <div className="account-nav"><a className="text-button" href="/dashboard">My Courses</a><form action={signOut}><button className="text-button">Sign out</button></form></div> : <span className="header-note"><Leaf size={17} /> Built around you</span>}
     </header>
 
     {process.env.NODE_ENV !== "production" && <div className="session-strip">
@@ -293,7 +319,7 @@ export default function CareerApp() {
           {course.weeks.map((week, weekIndex) => <section className={`week-section ${openWeek === weekIndex ? "expanded" : ""}`} key={weekIndex}>
             <button className="week-toggle" aria-expanded={openWeek === weekIndex} onClick={() => setOpenWeek(openWeek === weekIndex ? -1 : weekIndex)}><span className="week-number">{String(week.week).padStart(2, "0")}</span><span><small>Week {week.week} · {formatMinutes(weeklyMinutes(week))}</small><strong>{week.title}</strong></span><ChevronDown size={17} /></button>
             {openWeek === weekIndex && <div className="week-lessons"><p className="week-objective">{week.objective}</p>{week.lessons.map((lesson, lessonIndex) => {
-              const key = `${weekIndex}-${lessonIndex}`;
+              const key = positionKey({ weekIndex, lessonIndex });
               return <button key={key} className={`lesson-link ${lessonKey === key ? "selected" : ""}`} disabled={!!busy} onClick={() => openLesson({ weekIndex, lessonIndex })} aria-current={lessonKey === key ? "true" : undefined}>{completed.has(key) ? <CheckCircle size={18} weight="fill" /> : <BookOpen size={18} />}<span>{lesson.title}<small>{formatMinutes(lesson.durationMinutes)}</small></span>{lessonKey === key && <ArrowRight size={15} />}</button>;
             })}<div className="week-deliverable"><Flag size={14} /><span>{week.deliverable}</span></div></div>}
           </section>)}
@@ -302,7 +328,10 @@ export default function CareerApp() {
 
         <section ref={lessonPanel} className="lesson-panel" aria-label="Selected lesson" aria-busy={busy === "lesson"}>
           <div className="lesson-heading"><span className="eyebrow">Week {selection.weekIndex + 1} / Lesson {selection.lessonIndex + 1}</span><h2>{activePlan?.title}</h2><span className="lesson-duration"><Clock size={15} /> {formatMinutes(activePlan?.durationMinutes ?? 0)} including practice</span></div>
-          {busy === "lesson" ? <div className="lesson-loading" role="status"><span className="eyebrow"><span className="loading-dot" /> Preparing your lesson</span><div className="skeleton wide" /><div className="skeleton" /><div className="skeleton narrow" /><div className="skeleton-block" /><p>Shaping the examples and exercise around your industry.</p><button className="text-button" onClick={() => controller.current?.abort()}>Cancel generation</button></div> : activeLesson ? <LessonView key={lessonKey} lesson={activeLesson} completed={completed.has(lessonKey)} onComplete={() => { setCompleted((previous) => new Set([...previous, lessonKey])); setAnnouncement("Lesson marked complete."); }} /> : <div className="lesson-empty"><span className="lesson-empty-icon"><BookOpen size={34} /></span><span className="eyebrow">A good place to begin</span><h3>Make your next step a practical one.</h3><p>{activePlan?.objective}</p><button className="button primary" onClick={() => openLesson(selection)}>Open lesson <ArrowRight size={18} /></button><p className="field-hint">Lessons are created when you open them.</p></div>}
+          {busy === "lesson" ? <div className="lesson-loading" role="status"><span className="eyebrow"><span className="loading-dot" /> Preparing your lesson</span><div className="skeleton wide" /><div className="skeleton" /><div className="skeleton narrow" /><div className="skeleton-block" /><p>Shaping the examples and exercise around your industry.</p><button className="text-button" onClick={() => controller.current?.abort()}>Cancel generation</button></div> : activeLesson ? <LessonView key={lessonKey} lesson={activeLesson} completed={completed.has(lessonKey)} saved={progress[lessonKey]} onSave={initial ? (update) => saveProgress({ ...selection, ...update }) : undefined} onComplete={async () => {
+            await saveProgress({ ...selection, kind: "complete" });
+            setCompleted((previous) => new Set([...previous, lessonKey])); setAnnouncement("Lesson marked complete.");
+          }} /> : <div className="lesson-empty"><span className="lesson-empty-icon"><BookOpen size={34} /></span><span className="eyebrow">A good place to begin</span><h3>Make your next step a practical one.</h3><p>{activePlan?.objective}</p><button className="button primary" onClick={() => openLesson(selection)}>Open lesson <ArrowRight size={18} /></button><p className="field-hint">Lessons are created when you open them.</p></div>}
         </section>
       </div>
 
@@ -310,6 +339,6 @@ export default function CareerApp() {
       {!!course.uncoveredSkills.length && <section className="beyond-course"><h3>Beyond this course</h3><p>Your time is focused on the priorities above. These areas may need further learning or experience:</p><div className="skill-tags">{course.uncoveredSkills.map((skill, index) => <span key={index}>{skill}</span>)}</div></section>}
     </main>}
 
-    <footer className="site-footer"><span>Feynman.study</span><p>{step === "course" ? "Progress stays in this tab. Export your course before refreshing." : "A course built around your experience, ambition, and available time."}</p><span>Learn faster. Understand deeper. Get ahead.</span></footer>
+    <footer className="site-footer"><span>Feynman.study</span><p>{step === "course" ? (durable ? "Your saved progress is available in My Courses." : "Progress stays in this tab. Export your course before refreshing.") : "A course built around your experience, ambition, and available time."}</p><span>Learn faster. Understand deeper. Get ahead.</span></footer>
   </div>;
 }

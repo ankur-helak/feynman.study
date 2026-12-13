@@ -1,7 +1,7 @@
 # Feynman.study repository instructions
 
 - Product: Feynman.study, https://feynman.study. Tagline: Learn faster. Understand deeper. Get ahead. No affiliation/endorsement claims or guaranteed outcomes.
-- The current milestone is infrastructure alignment only. Preserve the resume → profile review → scheduled course → lesson → quiz/export journey. Do not add auth screens, dashboards or new learning features without a new user request.
+- Preserve the resume → profile review → scheduled course → lesson → quiz/export journey. The signed-in journey includes authentication, My Courses and saved progress. Add learning capabilities only when requested.
 - Retain Next.js App Router, React/TypeScript, native CSS, Phosphor, Zod, Gemini REST integration and Node/tsx tests. Do not introduce Tailwind, Hono, a separate backend, LangChain or another database provider.
 - Hosting is Cloudflare Workers (`feynman-study`) through OpenNext. Keep ordinary `npm run dev`. Retain the explicit production/local import boundary in `src/lib/server/persistence.ts`; never statically import the SQLite store from application handlers or Gemini.
 - Supabase PostgreSQL/Auth is the production source of truth. Use per-request cookie clients and server-verified identity. Query with the user's JWT so RLS applies. Never trust a browser-supplied user ID. No service-role credential is currently required.
@@ -11,9 +11,16 @@
 - The reusable YouTube client is backend-only, uncached and not exposed by a product endpoint yet. Add authentication/shared quotas and metadata lifecycle controls before exposing discovery.
 - No production raw prompts, provider responses, resume bytes, filenames, tokens or API keys in logs. Local raw tracing requires `ENABLE_DEBUG_TRACING=true`; PDF retention separately requires `ENABLE_LOCAL_RESUME_RETENTION=true`. Production always rejects debug routes.
 - Never read secret values into tool output. Never commit `.env*` other than examples, `.dev.vars`, `.data`, PDFs, database files or raw traces. Preserve populated environment files. Public Supabase configuration is build-time configuration; Gemini/YouTube keys stay server-only.
-- Do not push, apply hosted migrations, deploy, change DNS/account configuration, upgrade plans or affect unrelated sites without explicit approval. Origin already points to the requested GitHub repository; preserve history and user work.
+- Push code only when explicitly requested. Origin already points to the requested GitHub repository. Preserve history and user work.
 - Verify relevant changes using `npm run typecheck`, `npm test`, `npm run build`, `npm run build:worker`, `npm run check:worker-bundle`, `npm run check:secrets`, `npm run test:rls`, and local Worker preview/`npm run test:worker`. Live smoke checks consume quota; deterministic unit tests must mock providers.
 - Local preview timings are not metered production CPU or proof of Workers Free suitability. See `docs/verification.md` and `docs/deployment.md` before making readiness claims.
+
+## Development and manual operations
+
+- The agent owns application code, migration and configuration files, automated testing, local build verification, debugging, deployment configuration and technical documentation.
+- The user owns external services and accounts, Supabase dashboard and hosted database work (including migration-ledger repair and migration application), credentials, Cloudflare configuration, manual browser acceptance testing and production deployment. Hand these actions to the user.
+- For every manual action, give the exact step, dashboard link or terminal command, expected result, verification step, and whether it blocks further development. Continue independent development and automated verification while manual work is pending.
+- Keep local automated checks separate from manual acceptance. Report which checks ran and what remains unverified.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

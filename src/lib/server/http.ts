@@ -20,12 +20,16 @@ function requestOrigin(request: Request): string | null {
   return url.origin;
 }
 
-export function guardRequest(request: Request, operation: string) {
+export function guardSameOrigin(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") throw new AppError(403, "Please make this request from the application.");
   const origin = request.headers.get("origin");
   if (origin && origin !== requestOrigin(request)) {
     throw new AppError(403, "Please make this request from the application.");
   }
+}
+
+export function guardRequest(request: Request, operation: string) {
+  guardSameOrigin(request);
   const now = Date.now();
   for (const [key, entry] of requests) if (entry.until <= now) requests.delete(key);
   // The development server binds to loopback. A public deployment needs auth and

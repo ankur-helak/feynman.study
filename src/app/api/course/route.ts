@@ -5,6 +5,7 @@ import { coursePrompt } from "@/lib/server/prompts";
 import { tracedRequest } from "@/lib/server/trace-request";
 import { recordEvent, sessionSteps } from "@/lib/server/persistence";
 import type { Extraction } from "@/lib/schemas";
+import { signedInLearning } from "@/lib/server/learning-mode";
 
 export const runtime = "nodejs";
 export const maxDuration = 240;
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
       });
       const errors = scheduleErrors(course, data.pace);
       await recordEvent(trace, "schedule_validation", { attempt: attempt + 1, errors, accepted: !errors.length }, errors.length ? "rejected" : "completed");
-      if (!errors.length) return jsonResponse({ course });
+      if (!errors.length) return jsonResponse(signedInLearning() ? { course, learner: data } : { course });
       feedback = errors.join(" ");
     }
     throw new AppError(502, "The generated course did not fit your schedule. Please try generating it again.");

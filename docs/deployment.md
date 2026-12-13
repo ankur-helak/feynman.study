@@ -1,6 +1,6 @@
 # Deployment and manual configuration
 
-Nothing in this document has been applied to hosted infrastructure. Obtain approval before hosted migrations, pushes, domain changes or deployment.
+The hosted Supabase foundation is recorded in the [verification follow-up](verification-2026-12-13.md#hosted-follow-up--foundation-verified). Obtain approval before additional hosted migrations, pushes, domain changes or deployment.
 
 ## 1. Local credentials
 
@@ -10,19 +10,13 @@ Build public settings are inlined by Next. Ensure NEXT_PUBLIC_APP_URL, NEXT_PUBL
 
 ## 2. Supabase schema (approval required)
 
-1. Review `supabase/migrations/202612130001_foundation.sql` and run `npm run test:rls` locally.
-2. Confirm the selected hosted project is `feynman-study`, reference `cmxzojwgwofbfzuuywki`, Sydney.
-3. After owner approval, open that project's SQL Editor, paste the exact migration file and run it once. It wraps changes in a transaction. Do not paste database credentials into chat. This is the first application migration, not an idempotent rerunnable setup script.
-4. Confirm RLS is enabled on `learning_sessions`, `generation_runs`, `learning_artifacts`; the Data API exposes public schema with authenticated permissions and denies anon access.
-5. Test two authenticated users, ownership isolation, session/output creation and deletion before beta. Local SQL tests exercise PostgreSQL policies with a minimal auth fixture, not the hosted Auth/PostgREST stack.
+The foundation migration was applied in the hosted SQL Editor. Follow the [ledger reconciliation](signed-in-journey.md#reconcile-the-hosted-foundation-ledger) before considering another hosted migration. Run `npm run test:rls` to verify both migrations in disposable local PostgreSQL.
 
 No Storage bucket is needed. No secret/service-role Supabase key is required. Deleting an auth user cascades their learning data. Users can delete their own session records through the Data API; a deletion UI and account deletion flow are future work.
 
 ## 3. Authentication foundation
 
-Official browser/server SSR clients and Edge session refresh exist. Production API identity uses `getUser()` and per-user JWT queries. No sign-in/signup/dashboard or auth callback route is implemented, per the current scope. Therefore normal public users cannot yet complete the production learning flow; local SQLite development remains functional.
-
-Before the auth product increment, prepare Supabase Auth's site URL as https://feynman.study, email/password provider and private test users. Keep email confirmation and other security controls enabled. Configure custom SMTP or another production-ready delivery option before public signup; Supabase's default email service is restricted. When callback/reset handlers are implemented, allow exact callback URLs for https://feynman.study, http://127.0.0.1:3000 and http://127.0.0.1:8787. Do not treat allowlisting a URL as implementing its handler. Google OAuth is deferred.
+The app uses Supabase Auth email/password, per-request identity verification, and cookie refresh. Follow the [signed-in journey guide](signed-in-journey.md) for exact invite and recovery links, local Worker setup, and cross-browser verification.
 
 ## 4. Build and local Worker runtime
 
@@ -68,4 +62,4 @@ The synthetic local 3 MB PDF buffer/base64 test took about 11 ms elapsed; JSON/Z
 
 Before private beta, in an explicitly approved deployment, measure representative SSR, real session refresh, 3 MB upload and worst-case structured output processing using Cloudflare metrics. Check exceededCpu errors and memory failures. Reduce payload/work where practical; if reliably over the 10 ms CPU allowance, the smallest likely hosting change is Workers Paid for the SAME Worker, subject to owner approval. Queues/Workflows do not automatically solve request CPU overhead. Do not upgrade automatically.
 
-Also complete auth UI, authenticated end-to-end checks, shared per-user/global cost limits, idempotency and duplicate-generation locks before inviting users. The retained per-process guard is a local throttle, not a production abuse-control system.
+Before inviting users, complete authenticated end-to-end checks, shared per-user/global cost limits, idempotency and duplicate-generation locks. The retained per-process guard is a local throttle, not a production abuse-control system.

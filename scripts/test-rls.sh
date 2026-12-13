@@ -13,5 +13,8 @@ trap cleanup EXIT
 "$pg_test_bin/pg_ctl" -D "$pg_test_dir/db" -l "$pg_test_dir/server.log" -o "-k $pg_test_dir -p 55439 -h ''" -w start >/dev/null
 pg_test_psql=("$pg_test_bin/psql" -X -h "$pg_test_dir" -p 55439 -d postgres -v ON_ERROR_STOP=1)
 "${pg_test_psql[@]}" -f supabase/tests/bootstrap.sql >/dev/null
-"${pg_test_psql[@]}" -f supabase/migrations/202612130001_foundation.sql >/dev/null
+for migration in supabase/migrations/*.sql; do
+  "${pg_test_psql[@]}" -f "$migration" >/dev/null
+done
 "${pg_test_psql[@]}" -f supabase/tests/rls.sql
+"${pg_test_psql[@]}" -f supabase/tests/learning-progress.sql

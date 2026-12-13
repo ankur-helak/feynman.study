@@ -8,7 +8,7 @@ export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (url && key) {
-    const supabase = createServerClient(url, key, { cookies: {
+    const supabase = createServerClient(url, key, { cookieOptions: { httpOnly: true, secure: request.nextUrl.protocol === "https:" }, cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(values, headers) {
         values.forEach(({ name, value }) => request.cookies.set(name, value));

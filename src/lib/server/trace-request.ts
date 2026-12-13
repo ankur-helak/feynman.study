@@ -26,6 +26,7 @@ export async function tracedRequest(request: Request, operation: string, handler
     await finishStep(root, { status: response.ok ? "completed" : "error", output: body }, performance.now() - started);
     response.headers.set("X-Session-Id", sessionId);
     response.headers.set("X-Run-Id", runId);
+    response.headers.set("X-Artifact-Id", root.id);
     return response;
   } catch (error) {
     if (root) try { await finishStep(root, { status: "error", error: {
